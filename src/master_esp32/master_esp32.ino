@@ -48,6 +48,7 @@
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ILI9341.h>
+#include "suara_klakson.h"    // rekaman telolet
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   #include <ESP_I2S.h>        // core ESP32 versi 3.x
 #else
@@ -95,6 +96,15 @@ const uint32_t BATAS_WEB_MS       = 600;   // mode manual: HP hilang -> berhenti
 const uint32_t LAMA_KALIBRASI_MS  = 5000;  // durasi kalibrasi
 const uint32_t BATAS_HILANG_MS    = 1000;  // garis hilang selama ini -> berhenti
 const int      AMBANG_GARIS       = 300;   // 0..1000, di atas ini = sensor di atas garis
+
+// Putar balik di ujung jalur: garis hilang saat posisinya masih di sekitar tengah.
+// Kalau garis hilang di pinggir sensor, dianggap tikungan tajam (belok ke arah itu).
+const float    GALAT_UJUNG        = 50;    // |galat| terakhir di bawah ini = ujung jalur (0..100)
+const uint32_t JEDA_UJUNG_MS      = 120;   // maju lurus dulu, supaya celah kecil tidak dianggap ujung
+const int      PWM_PUTAR_BALIK    = 110;   // kecepatan putar di tempat
+const uint32_t MIN_PUTAR_BALIK_MS = 250;   // putar minimal segini sebelum mencari garis
+const uint32_t BATAS_PUTAR_BALIK_MS = 3000; // garis tidak ketemu selama ini -> berhenti
+const uint32_t MEMORI_SIKU_MS     = 300;   // sensor paling pinggir kena garis dalam waktu ini = tikungan, bukan ujung
 // =================================================
 
 enum Mode { MODE_MANUAL = 0, MODE_AUTO = 1, MODE_KALIBRASI = 2 };
@@ -142,7 +152,8 @@ const char *teksPesan[] = {
   "Lilin padam! Kembali ke garis",
   "Api tidak padam / hilang, kembali ke garis",
   "Api hilang, mundur mencari lagi...",
-  "Garis tidak ketemu, robot berhenti"
+  "Garis tidak ketemu, robot berhenti",
+  "Ujung jalur, putar balik"
 };
 
 Preferences pref;
@@ -186,8 +197,8 @@ void setEngineSpeed(int pwm) { targetSuara = constrain(abs(pwm) * 255 / PWM_PENU
 void setEngineOn(bool on)    { mesinNyala = on; }
 
 // ---------- KLAKSON ----------
-const float KLAKSON_F1  = 415.0f;   // dua nada seperti klakson mobil (Hz)
-const float KLAKSON_F2  = 520.0f;
+// Suara telolet disimpan di suara_klakson.h (satu folder dengan file ini).
+// Butuh flash lebih besar: Tools > Partition Scheme > "Huge APP" kalau sketch kepenuhan.
 const float KLAKSON_VOL = 0.8f;     // 0..0.82 (0.8 = hampir maksimum, KERAS)
 volatile uint32_t klaksonSampai = 0; // klakson bunyi sampai waktu ini (diperpanjang selama tombol ditahan)
 bool klaksonAktif() { return (int32_t)(klaksonSampai - millis()) > 0; }
@@ -216,7 +227,7 @@ void tugasSuara(void *) {
   int gear = 0, lastFire = 3;
   float crank = 0, env[4] = {0}, osc[4] = {0};
   float gate = 0, hp = 0, hpPrev = 0, lp = 0;
-  float tinEnv = 0, tinPh1 = 0, tinPh2 = 0;
+  float tinEnv = 0, tinPos = 0;    // tinPos = posisi putar di KLAKSON_DATA
 
   for (;;) {
     float t = targetSuara / 255.0f;
@@ -279,13 +290,19 @@ void tugasSuara(void *) {
       float y = lp * volDasar * shiftCut * gate;
       y = tanhf(y * 1.6f) * 0.78f;                         // saturasi halus, lebih "nendang" & tidak pecah
 
-      // Klakson: dua nada "kotak" yang tebal, mesin dikecilkan saat klakson bunyi
+      // Klakson: putar rekaman telolet (diulang kalau ditahan), mesin dikecilkan
       tinEnv += ((tin ? 1.0f : 0.0f) - tinEnv) * (tin ? 0.01f : 0.004f);
       if (tinEnv > 0.001f) {
-        tinPh1 += KLAKSON_F1 / SR_AUDIO; if (tinPh1 >= 1.0f) tinPh1 -= 1.0f;
-        tinPh2 += KLAKSON_F2 / SR_AUDIO; if (tinPh2 >= 1.0f) tinPh2 -= 1.0f;
-        float horn = 0.5f * (tanhf(3.0f * sinf(TWO_PI * tinPh1)) + tanhf(3.0f * sinf(TWO_PI * tinPh2)));
-        y = y * (1.0f - 0.6f * tinEnv) + horn * tinEnv * KLAKSON_VOL;
+        // Interpolasi, karena rekaman 11025 Hz sedangkan speaker 22050 Hz
+        uint32_t p = (uint32_t)tinPos;
+        float frak = tinPos - p;
+        float a = KLAKSON_DATA[p], b = KLAKSON_DATA[(p + 1) % KLAKSON_PANJANG];
+        float horn = (a + (b - a) * frak) / 127.0f;
+        tinPos += (float)KLAKSON_RATE / SR_AUDIO;
+        if (tinPos >= KLAKSON_PANJANG) tinPos -= KLAKSON_PANJANG;
+        y = y * (1.0f - 0.9f * tinEnv) + horn * tinEnv * KLAKSON_VOL;
+      } else {
+        tinPos = 0;                    // tekan berikutnya mulai dari awal lagi
       }
       int16_t v = (int16_t)constrain(y * 40000.0f, -32767.0f, 32767.0f);
       buf[2 * i] = v;
@@ -586,6 +603,10 @@ void tugasKontrol(void *param) {
   uint32_t waktuHilang = 0, waktuKirim = 0, waktuHz = millis(), hitungLoop = 0;
   int kirimL = 9999, kirimR = 9999, kirimF = 9999;
   int modeLalu = -1;
+  float galatHilang = 0;            // galat terakhir sebelum garis hilang
+  bool putarBalik = false;
+  uint32_t waktuPutarBalik = 0;
+  uint32_t waktuSikuKiri = 0, waktuSikuKanan = 0;  // terakhir sensor paling pinggir kena garis
 
   for (;;) {
     vTaskDelayUntil(&waktuLalu, pdMS_TO_TICKS(PERIODE_KONTROL_MS));
@@ -620,6 +641,7 @@ void tugasKontrol(void *param) {
       integral = 0;
       galatLalu = ada ? galatSekarang : 0;
       garisHilang = false;
+      putarBalik = false;
       modeLalu = m;
       gantiStatus(P_CARI, sekarang); // ganti mode: batalkan proses pemadam (fan ikut mati)
     }
@@ -631,20 +653,66 @@ void tugasKontrol(void *param) {
       integral = 0;
       galatLalu = ada ? galatSekarang : 0;
       garisHilang = false;
+      putarBalik = false;
       galat = ada ? galatSekarang : 0;
       koreksi = 0;
     } else if (m == MODE_AUTO) {
-      float e;
+      float e = 0;
       if (ada) {
         e = galatSekarang;
         garisHilang = false;
+        if (!putarBalik) {
+          if (nilaiNorm[0] > AMBANG_GARIS) waktuSikuKiri = sekarang;
+          if (nilaiNorm[JUMLAH_SENSOR - 1] > AMBANG_GARIS) waktuSikuKanan = sekarang;
+        }
       } else {
-        // Garis hilang: belok tajam ke arah terakhir garis terlihat
-        e = (galatLalu >= 0) ? 100 : -100;
-        if (!garisHilang) { garisHilang = true; waktuHilang = sekarang; }
+        if (!garisHilang) {
+          garisHilang = true;
+          waktuHilang = sekarang;
+          galatHilang = galatLalu;
+          // Sudut tajam (zigzag): posisi terakhir bisa di tengah, tapi sisi pinggir sempat kena
+          bool kiri  = waktuSikuKiri  && sekarang - waktuSikuKiri  <= MEMORI_SIKU_MS;
+          bool kanan = waktuSikuKanan && sekarang - waktuSikuKanan <= MEMORI_SIKU_MS;
+          if (kiri || kanan) galatHilang = (kanan && (!kiri || waktuSikuKanan > waktuSikuKiri)) ? 100 : -100;
+        }
+        // Hilang di pinggir (tikungan tajam): belok tajam ke arah terakhir garis terlihat
+        e = (galatHilang >= 0) ? 100 : -100;
       }
 
-      if (garisHilang && sekarang - waktuHilang > BATAS_HILANG_MS) {
+      bool ujung = !ada && fabsf(galatHilang) < GALAT_UJUNG;
+      if (!putarBalik && ujung && sekarang - waktuHilang >= JEDA_UJUNG_MS) {
+        putarBalik = true;
+        waktuPutarBalik = sekarang;
+        kodePesan = 15;
+      }
+
+      if (putarBalik) {
+        uint32_t lama = sekarang - waktuPutarBalik;
+        integral = 0;
+        koreksi = 0;
+        galat = ada ? galatSekarang : 0;
+        if (ada && lama >= MIN_PUTAR_BALIK_MS && fabsf(galatSekarang) < 40) {
+          // Garis ketemu lagi di tengah: lanjut PID pada loop berikutnya
+          putarBalik = false;
+          garisHilang = false;
+          galatLalu = galatSekarang;
+          waktuSikuKiri = waktuSikuKanan = 0;
+          kodePesan = 1;
+        } else if (lama > BATAS_PUTAR_BALIK_MS) {
+          putarBalik = false;
+          mode = MODE_MANUAL;
+          manualKiri = manualKanan = 0;
+          kodePesan = 14;
+        } else {
+          int arah = (galatHilang >= 0) ? 1 : -1;   // 1 = putar ke kanan
+          l = arah * PWM_PUTAR_BALIK;
+          r = -arah * PWM_PUTAR_BALIK;
+        }
+      } else if (ujung) {
+        l = r = kecDasar;             // jeda sebelum putar balik: tetap lurus
+        galat = 0;
+        koreksi = 0;
+      } else if (garisHilang && sekarang - waktuHilang > BATAS_HILANG_MS) {
         mode = MODE_MANUAL;
         manualKiri = manualKanan = 0;
         kodePesan = 6;
@@ -673,7 +741,7 @@ void tugasKontrol(void *param) {
 
     // Zona pelan: api mulai terasa (60% ambang) -> kecepatan line follower dikurangi setengah,
     // supaya saat api benar-benar terdeteksi robot tidak kebablasan
-    if (m == MODE_AUTO && !ambilAlih && statusPadam == P_CARI && pemadamAktif &&
+    if (m == MODE_AUTO && !ambilAlih && !putarBalik && statusPadam == P_CARI && pemadamAktif &&
         apiTerkuat() > ambangApi * 6 / 10) { l /= 2; r /= 2; }
 
     if (m != MODE_AUTO) fanOtomatis = false;
