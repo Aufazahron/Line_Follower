@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Line Follower</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg class="flame" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 0c1 6 8 9 8 18a8 8 0 0 1-16 0c0-4 2-6 3-8 1 2 2 3 3 3 0-5-1-8 2-13z"/></svg>
+    <div><b>Pemadam Api</b><span>Line follower</span></div>
+  </div>
+  <div class="status">
+    <span class="chip"><i id="dotMqtt" class="dot"></i><span id="txtMqtt">MQTT putus</span></span>
+    <span class="chip"><i id="dotRobot" class="dot"></i><span id="txtRobot">robot offline</span></span>
+    <button id="btnSettings" class="gear" title="Pengaturan koneksi" aria-label="Pengaturan koneksi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.5v-2l-2.2-.5a7 7 0 0 0-.7-1.7l1.2-1.9-1.4-1.4-1.9 1.2a7 7 0 0 0-1.7-.7L13.8 3h-2l-.5 2.2a7 7 0 0 0-1.7.7L7.7 4.7 6.3 6.1l1.2 1.9a7 7 0 0 0-.7 1.7L4.6 10.2v2l2.2.5c.2.6.4 1.2.7 1.7l-1.2 1.9 1.4 1.4 1.9-1.2c.5.3 1.1.5 1.7.7l.5 2.2h2l.5-2.2c.6-.2 1.2-.4 1.7-.7l1.9 1.2 1.4-1.4-1.2-1.9c.3-.5.5-1.1.7-1.7z"/></svg>
+    </button>
+  </div>
+</header>
+
+<section id="settings" class="panel settings hidden">
+  <h2 class="tape">Koneksi MQTT</h2>
+  <div class="fields">
+    <label>Broker (WebSocket)<input id="cfgUrl" placeholder="ws://localhost:9001"></label>
+    <label>Prefix topik<input id="cfgPrefix" placeholder="robot"></label>
+    <label>Username (opsional)<input id="cfgUser"></label>
+    <label>Password (opsional)<input id="cfgPass" type="password"></label>
+  </div>
+  <button id="btnConnect" class="btn go">Simpan dan sambungkan</button>
+  <p class="hint">Bawaannya lewat jembatan nginx di alamat yang sama (<code>/mqtt</code>). Ubah hanya kalau broker ada di tempat lain.</p>
+</section>
+
+<main>
+
+  <!-- ====== Jalur misi: lilin menyala -> robot jalan ====== -->
+  <section class="panel mission" id="mission" data-step="0" data-kind="off">
+    <h2 class="tape">Misi pemadam</h2>
+    <div class="mission-head">
+      <label class="switch">
+        <input type="checkbox" id="autoArm">
+        <span class="sw" aria-hidden="true"></span>
+        <span class="swl">Pemicu otomatis</span>
+      </label>
+      <p id="autoState" class="mstate" role="status" aria-live="polite">Nonaktif</p>
+      <button id="autoReset" class="btn small">Reset</button>
+    </div>
+
+    <ol class="track">
+      <li data-s="1"><i></i><b>Siaga</b><small>Menunggu lilin menyala</small></li>
+      <li data-s="2"><i></i><b>Api terlihat</b><small>Menunggu konfirmasi<span class="bar"><em id="mBar"></em></span></small></li>
+      <li data-s="3"><i></i><b>Start dikirim</b><small>Perintah ke robot lewat MQTT</small></li>
+      <li data-s="4"><i></i><b>Robot jalan</b><small>Mengikuti garis ke lilin</small></li>
+    </ol>
+
+    <div class="mission-set">
+      <label>Api harus terlihat selama
+        <span class="unit"><input type="number" id="aHold" min="0" max="60" step="0.1" value="1.5"><em>detik</em></span></label>
+      <label>Jeda sebelum bisa memicu lagi
+        <span class="unit"><input type="number" id="aCool" min="0" max="3600" step="1" value="30"><em>detik</em></span></label>
+    </div>
+  </section>
+
+  <!-- ====== Kamera ====== -->
+  <section class="panel cam" id="cardCam">
+    <h2 class="tape">Kamera</h2>
+    <div class="cam-tools">
+      <button id="camToggle" class="btn go">Nyalakan kamera</button>
+    </div>
+    <div class="camwrap">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="camHint" class="camhint">Kamera mati</div>
+      <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+    </div>
+    <div class="readouts four">
+      <div><b id="fSeen">-</b><small>api</small></div>
+      <div><b id="fDir">-</b><small>arah di frame</small></div>
+      <div><b id="fSize">-</b><small>ukuran (%)</small></div>
+      <div><b id="fFps">-</b><small>deteksi per detik</small></div>
+    </div>
+    <details>
+      <summary>Ambang deteksi</summary>
+      <div class="fields">
+        <label>Hue maksimum (derajat)<input type="range" id="tHue" min="10" max="90" value="45"><b id="vHue"></b></label>
+        <label>Saturasi minimum<input type="range" id="tSat" min="0" max="100" value="45"><b id="vSat"></b></label>
+        <label>Kecerahan minimum<input type="range" id="tVal" min="0" max="100" value="85"><b id="vVal"></b></label>
+        <label>Ukuran minimum (%)<input type="range" id="tMin" min="0" max="20" step="0.1" value="0.3"><b id="vMin"></b></label>
+        <label>Frame konfirmasi<input type="range" id="tConf" min="1" max="10" value="3"><b id="vConf"></b></label>
+        <label class="chk"><input type="checkbox" id="tMask"> Tampilkan mask (putih = terdeteksi)</label>
+      </div>
+    </details>
+  </section>
+
+  <!-- ====== Robot ====== -->
+  <section class="panel robot" id="cardStatus">
+    <h2 class="tape">Robot</h2>
+    <div class="robot-top">
+      <span class="mode" id="mode">-</span>
+      <p id="msg" class="msg">Menunggu data dari robot…</p>
+    </div>
+
+    <div class="strip-wrap">
+      <div class="strip" id="sensors"></div>
+      <div class="linepos" id="linePos" aria-hidden="true"></div>
+    </div>
+    <p class="cap">Sensor garis 1-8. Segitiga menunjuk posisi garis.</p>
+
+    <div class="readouts six">
+      <div><b id="sPos">-</b><small>posisi</small></div>
+      <div><b id="sErr">-</b><small>galat</small></div>
+      <div><b id="sHz">-</b><small>loop (Hz)</small></div>
+      <div><b id="sL">-</b><small>motor kiri</small></div>
+      <div><b id="sR">-</b><small>motor kanan</small></div>
+      <div class="wide"><b id="sPem">-</b><small>pemadam</small></div>
+    </div>
+
+    <h3>Sensor api</h3>
+    <div class="fires" id="fires"></div>
+  </section>
+
+  <!-- ====== Kontrol ====== -->
+  <section class="panel control" id="cardControl">
+    <h2 class="tape">Kontrol</h2>
+    <div class="btns">
+      <button id="bStart" class="btn go">Start</button>
+      <button id="bEnd" class="btn">End</button>
+      <button id="bKal" class="btn">Kalibrasi</button>
+      <button id="bFan" class="btn">Fan mati</button>
+      <button id="bHorn" class="btn">Klakson (tahan)</button>
+      <button id="bStop" class="btn stop"><span>Stop darurat</span></button>
+    </div>
+    <h3>Manual <small class="hint">hanya di mode manual. Panah atau WASD</small></h3>
+    <div class="pad">
+      <button data-d="f" class="up" aria-label="Maju">▲</button>
+      <button data-d="l" class="lf" aria-label="Putar kiri">◀</button>
+      <button data-d="s" class="st" aria-label="Berhenti">■</button>
+      <button data-d="r" class="rt" aria-label="Putar kanan">▶</button>
+      <button data-d="b" class="dn" aria-label="Mundur">▼</button>
+    </div>
+    <label class="range">Kecepatan manual <b id="spdVal">150</b>
+      <input id="spd" type="range" min="40" max="255" value="150"></label>
+  </section>
+
+  <!-- ====== Parameter ====== -->
+  <section class="panel pid" id="cardPid">
+    <h2 class="tape">Parameter robot</h2>
+    <div class="fields tight">
+      <label>Kp<input id="kp" type="number" step="any"></label>
+      <label>Ki<input id="ki" type="number" step="any"></label>
+      <label>Kd<input id="kd" type="number" step="any"></label>
+      <label>Kecepatan dasar<input id="base" type="number" min="0" max="255"></label>
+      <label>Kecepatan maks<input id="max" type="number" min="0" max="255"></label>
+      <label>Ambang api<input id="amb" type="number" min="0" max="1000"></label>
+      <label>Jarak tiup<input id="dkt" type="number" min="0" max="1000"></label>
+      <label>Fan (%)<input id="fpw" type="number" min="0" max="100"></label>
+    </div>
+    <div class="row">
+      <button id="pidSend" class="btn go">Kirim ke robot</button>
+      <p class="hint">Kolom terisi otomatis dari robot saat pertama tersambung.</p>
+    </div>
+  </section>
+
+  <!-- ====== Log ====== -->
+  <section class="panel logp">
+    <h2 class="tape">Log MQTT</h2>
+    <button id="logClear" class="btn small clear">Bersihkan</button>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

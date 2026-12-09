@@ -1,0 +1,19 @@
+services:
+  dashboard:
+    build: .
+    container_name: lf-dashboard
+    ports:
+      - "8080:80"     # http  (kamera hanya jalan di localhost)
+      - "8443:443"    # https (kamera jalan dari perangkat lain)
+    environment:
+      # IP PC di WiFi, supaya sertifikat cocok (opsional): CERT_IPS=192.168.1.10
+      CERT_IPS: ${CERT_IPS:-}
+      CERT_HOSTS: ${CERT_HOSTS:-}
+    extra_hosts:
+      - "mqtt-host:host-gateway"
+    volumes:
+      - certs:/certs
+    restart: unless-stopped
+
+volumes:
+  certs:

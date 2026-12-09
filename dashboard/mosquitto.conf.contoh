@@ -1,0 +1,8 @@
+# Contoh konfigurasi Mosquitto: MQTT biasa (ESP32) + WebSocket (dashboard)
+listener 1883
+protocol mqtt
+
+listener 9001
+protocol websockets
+
+allow_anonymous true
