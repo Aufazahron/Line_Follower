@@ -35,7 +35,7 @@ main{display:grid;grid-template-columns:repeat(12,1fr);gap:20px;max-width:1380px
 .robot{grid-column:span 4}
 .control{grid-column:span 4}
 .pid{grid-column:span 8}
-.logp{grid-column:1/-1}
+.logp,.stick{grid-column:1/-1}
 @media(max-width:1020px){.cam,.robot,.control,.pid{grid-column:1/-1}}
 
 /* ---------- panel + label lakban ---------- */
@@ -166,6 +166,9 @@ details .fields{margin-top:10px}
 .fire.hot b{color:var(--flame)}
 .fire.hot .bar i{background:var(--flame)}
 
+.switch.pem{margin:4px 0 6px}
+.switch input:disabled + .sw{opacity:.4}
+
 /* ---------- kontrol ---------- */
 .btns{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .btns .stop{grid-column:1/-1}
@@ -176,6 +179,14 @@ details .fields{margin-top:10px}
 .pad .up{grid-column:2;grid-row:1}.pad .lf{grid-column:1;grid-row:2}.pad .st{grid-column:2;grid-row:2}
 .pad .rt{grid-column:3;grid-row:2}.pad .dn{grid-column:2;grid-row:3}
 label.range{margin-top:8px}
+
+/* ---------- stik fisik ---------- */
+.binds{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:8px 24px;margin-top:12px}
+@media(max-width:420px){.binds{grid-template-columns:1fr}}
+.bind{display:flex;align-items:center;gap:10px;border-bottom:2px solid var(--rule);padding-bottom:8px}
+.bind span{flex:1;font-weight:600}
+.bind b{font-weight:500;color:var(--mute);font-size:13px}
+.bind.wait b{color:var(--warn);font-weight:700}
 
 /* ---------- log ---------- */
 .logp .clear{position:absolute;top:8px;right:12px}

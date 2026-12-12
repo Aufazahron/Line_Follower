@@ -43,6 +43,18 @@ sekali di PowerShell **Administrator**:
 New-NetFirewallRule -DisplayName "LF Dashboard" -Direction Inbound -Protocol TCP -LocalPort 8080,8443 -Action Allow -Profile Private
 ```
 
+## Stik fisik (gamepad)
+
+Colok stik USB atau pasangkan stik Bluetooth ke perangkat yang membuka
+dashboard, lalu tekan salah satu tombolnya. Di panel **Stik fisik**, klik
+**Ubah** lalu tekan tombol atau gerakkan analog untuk meng-assign.
+
+Bawaan: analog kiri maju/mundur, analog kanan belok, A klakson, B stop,
+X fan, Y kalibrasi, Start auto, Select manual.
+
+Gamepad hanya dibaca saat tab dashboard aktif. Browser membutuhkan
+`localhost` atau HTTPS.
+
 ## Mosquitto perlu listener WebSocket
 
 Dashboard tidak bisa bicara MQTT TCP biasa, jadi Mosquitto harus membuka port
@@ -69,7 +81,7 @@ dibuka. Untuk pemakaian offline, simpan filenya di folder ini dan ganti tag
 | `robot/cmd/drive` | dashboard -> ESP32 | `kiri,kanan` (-255..255), dikirim 10x/detik selama tombol ditahan |
 | `robot/cmd/fan` | dashboard -> ESP32 | `toggle` |
 | `robot/cmd/horn` | dashboard -> ESP32 | `1` / `0` (diulang tiap 250 ms selama ditahan) |
-| `robot/cmd/pid` | dashboard -> ESP32 | JSON `{kp,ki,kd,base,max,amb,dkt,fpw}` |
+| `robot/cmd/pid` | dashboard -> ESP32 | JSON `{kp,ki,kd,base,max,amb,dkt,fpw}`, plus `pem` (0/1) dari sakelar Pemadam otomatis |
 
 Aturan keselamatan untuk firmware nanti: berhenti kalau `cmd/drive` diam > 600 ms
 (sama seperti web bawaan).

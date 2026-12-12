@@ -122,6 +122,12 @@
     </div>
 
     <h3>Sensor api</h3>
+    <label class="switch pem">
+      <input type="checkbox" id="pemOn" disabled>
+      <span class="sw" aria-hidden="true"></span>
+      <span class="swl">Pemadam otomatis</span>
+    </label>
+    <p class="hint" id="pemHint" role="status">Menunggu robot tersambung.</p>
     <div class="fires" id="fires"></div>
   </section>
 
@@ -167,6 +173,18 @@
     </div>
   </section>
 
+  <!-- ====== Stik fisik ====== -->
+  <section class="panel stick" id="cardPad">
+    <h2 class="tape">Stik fisik</h2>
+    <p id="padState" class="msg" role="status">Belum terdeteksi.</p>
+    <p class="hint">Klik <b>Ubah</b>, lalu tekan tombol atau gerakkan analog yang diinginkan. <span id="padLive"></span></p>
+    <div class="binds" id="padList"></div>
+    <div class="row">
+      <button id="padReset" class="btn small">Kembalikan bawaan</button>
+      <p class="hint">Kecepatan mengikuti slider Kecepatan manual. Tersimpan di browser ini.</p>
+    </div>
+  </section>
+
   <!-- ====== Log ====== -->
   <section class="panel logp">
     <h2 class="tape">Log MQTT</h2>
@@ -177,5 +195,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="app.js"></script>
+<script src="gamepad.js"></script>
 </body>
 </html>

@@ -101,4 +101,16 @@ Nilai diubah dari web dan tersimpan di flash.
 - Komentar di awal `node_nano.ino` menyebut motor kiri di pin 5 & 6, padahal
   kodenya memakai pin 9 & 10.
 
-Riwayat perubahan ada di [CHANGELOG.md](CHANGELOG.md).
+## Dashboard (Docker)
+
+```powershell
+docker compose -f mosquitto/docker-compose.yml up -d
+docker compose -f dashboard/docker-compose.yml up -d --build
+```
+
+Buka `http://localhost:8080`. Detail ada di [dashboard/README.md](dashboard/README.md).
+
+## Dokumentasi
+
+- [DOKUMENTASI_TEKNIS.md](DOKUMENTASI_TEKNIS.md): pin, sambungan, dan komunikasi data.
+- [CHANGELOG.md](CHANGELOG.md): riwayat perubahan. **v1.4.0 adalah versi lomba.**

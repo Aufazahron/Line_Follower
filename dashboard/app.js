@@ -101,6 +101,7 @@
   function setRobot(on) {
     $("dotRobot").className = "dot" + (on ? " on" : "");
     $("txtRobot").textContent = on ? "robot online" : "robot offline";
+    if (!on) { last = null; pemWant = null; $("pemOn").disabled = true; $("pemHint").textContent = "Menunggu robot tersambung."; }
   }
   setInterval(function () { if (lastStatus && Date.now() - lastStatus > 3000) { setRobot(false); lastStatus = 0; robotMode = -1; } }, 1000);
 
@@ -129,12 +130,42 @@
       el.querySelector("i").style.width = Math.min(100, v / 10) + "%";
       el.classList.toggle("hot", v > (d.amb || 1e9));
     });
+    last = d; renderPem(d);
     var fb = $("bFan"); fb.textContent = d.fan ? "Fan nyala" : "Fan mati"; fb.classList.toggle("on", !!d.fan);
     if (!pidFilled) {
       pidFilled = true;
       ["kp", "ki", "kd", "base", "max", "amb", "dkt", "fpw"].forEach(function (k) { if (d[k] !== undefined) $(k).value = d[k]; });
     }
   }
+
+  // ---------- pemadam otomatis ----------
+  // Sakelar mengikuti status.pem dari robot, jadi yang tampil adalah keadaan robot sebenarnya.
+  var last = null, pemWant = null, pemAt = 0;
+  function renderPem(d) {
+    var box = $("pemOn");
+    if (d.pem === undefined) { box.disabled = true; $("pemHint").textContent = "Robot tidak melaporkan status pemadam."; return; }
+    box.disabled = false;
+    if (pemWant !== null && !!d.pem !== pemWant) {
+      if (Date.now() - pemAt < 2000) return;               // beri waktu robot menerapkan
+      pemWant = null; log("Robot tidak menerapkan perintah pemadam");
+      box.checked = !!d.pem; $("pemHint").textContent = "Gagal: firmware robot tidak menerapkan perintah."; return;
+    }
+    if (pemWant !== null) { pemWant = null; $("pemHint").textContent = ""; }
+    box.checked = !!d.pem;
+    if (!/^Gagal/.test($("pemHint").textContent))
+      $("pemHint").textContent = d.pem ? "Aktif: di mode auto robot mendekati dan meniup api." : "Nonaktif: robot hanya mengikuti garis.";
+  }
+  $("pemOn").onchange = function () {
+    if (!last) { this.checked = !this.checked; return; }
+    // kirim semua parameter yang sedang dipakai robot, supaya tidak ada yang tertimpa kosong
+    var o = {};
+    ["kp", "ki", "kd", "base", "max", "amb", "dkt", "fpw"].forEach(function (k) { if (last[k] !== undefined) o[k] = last[k]; });
+    o.pem = this.checked ? 1 : 0;
+    if (!pub(T.pid, o, { qos: 1 })) { this.checked = !this.checked; log("Gagal kirim (pemadam): MQTT belum tersambung"); return; }
+    pemWant = this.checked; pemAt = Date.now();
+    $("pemHint").textContent = "Mengirim ke robot…";
+    log("→ pemadam " + (this.checked ? "aktif" : "nonaktif"));
+  };
 
   // ---------- kontrol ----------
   function cmd(topic, payload, label) { if (!pub(topic, payload)) log("Gagal kirim (" + label + "): MQTT belum tersambung"); else log("→ " + label); }
@@ -375,5 +406,12 @@
 
   // hanya kalau sedang menyetir manual (selain itu tidak ada yang perlu dihentikan)
   window.addEventListener("beforeunload", function () { if (dir !== "s") pub(T.drive, "0,0"); });
+  // dipakai gamepad.js (stik fisik)
+  window.LF = {
+    drive: function (l, r) { pub(T.drive, l + "," + r); },
+    horn: horn, log: log,
+    speed: function () { return Number(spd.value); },
+    padBusy: function () { return dir !== "s"; }   // tombol di layar / keyboard diutamakan
+  };
   connect();
 })();

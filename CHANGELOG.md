@@ -1,5 +1,51 @@
 # Changelog
 
+## [1.4.0] - 2026-12-12 - Versi lomba (paling aman saat ini)
+
+Versi yang dipakai untuk lomba. Kalau ada perubahan yang membuat robot
+bermasalah, kembali ke versi ini.
+
+### Ditambahkan
+
+- Dashboard: dukungan **stik fisik** (gamepad USB/Bluetooth) dengan tombol yang
+  bisa di-assign, tersimpan di browser. Stik hanya dibaca saat tab aktif, dan
+  harus kembali netral setelah STOP atau pindah tab.
+- Dashboard: sakelar **Pemadam otomatis**. Posisinya mengikuti status dari robot,
+  dan kembali ke semula kalau robot tidak menerapkan perintahnya dalam 2 detik.
+- `mosquitto/docker-compose.yml` untuk menjalankan broker (Mosquitto 2.1).
+- `DOKUMENTASI_TEKNIS.md`: pin, sambungan, dan komunikasi data.
+
+### Diverifikasi
+
+- Dashboard dan Mosquitto berjalan di Docker, WebSocket lewat nginx tersambung.
+- Stik fisik terdeteksi, assign tombol dan analog bekerja, perintah gerak
+  sampai ke broker.
+- Sakelar pemadam diuji dengan robot tiruan di topik uji.
+
+### Belum diverifikasi
+
+- Sakelar pemadam belum dicoba pada robot asli.
+- Kamera dan deteksi api di dashboard belum diuji dengan webcam asli.
+- Program ESP32 (putar balik dan klakson telolet) belum dicompile ulang oleh
+  Claude dalam sesi ini.
+
+### Catatan untuk lomba
+
+- Kode firmware ESP32 yang membaca perintah MQTT **tidak ada di repo ini**.
+  Salinkan ke repo supaya ada cadangannya.
+- Broker menerima koneksi tanpa password: pakai jaringan sendiri.
+- Hanya satu perangkat yang boleh memakai stik pada satu waktu.
+- Di lintasan zigzag robot kadang masih keluar jalur.
+
+## [1.3.0] - 2026-12-09
+
+### Ditambahkan
+
+- Dashboard web MQTT (nginx, Docker): status robot, kontrol, parameter, log.
+- Kamera dengan deteksi api HSV dan pemicu otomatis START saat lilin menyala.
+- HTTPS self-signed (port 8443) agar kamera bisa dipakai dari perangkat lain.
+- Konfigurasi Mosquitto dengan listener MQTT 1883 dan WebSocket 9001.
+
 ## [1.2.0] - 2026-12-07
 
 ### Diubah
